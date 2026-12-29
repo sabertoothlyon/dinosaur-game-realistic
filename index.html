@@ -7,26 +7,35 @@
 body{margin:0;overflow:hidden;font-family:system-ui,sans-serif;color:#f4f1e8;background:#22302a}
 canvas{display:block}
 .panel{position:absolute;background:rgba(20,28,23,.88);border-radius:10px;padding:10px 12px;z-index:2}
-#hud{top:12px;left:12px;max-width:min(430px,86vw)}
+#hud{top:calc(10px + env(safe-area-inset-top));left:10px;max-width:62vw;padding:8px 10px}
+#selector{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:6px 8px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(16,24,19,.92) 38%)}
+#selbar{display:flex;align-items:center;gap:6px}
+#selname{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#collapse{margin-left:auto;flex:none}
+#btns{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#btns::-webkit-scrollbar{display:none}
+#btns button{flex:none;border-radius:999px;padding:7px 12px;font-size:12px;white-space:nowrap}
+#selector.closed #btns{display:none}
+@media(max-width:560px){#sub{display:none}h1{font-size:14px}#score b{font-size:19px}#tip{display:none}.touch{bottom:132px}}
 h1{font-size:16px;margin:0 0 2px}
 #sub{font-size:12px;opacity:.8;margin-bottom:8px}
 button{background:#31483a;color:#fff;border:0;border-radius:6px;padding:6px 9px;margin:2px;cursor:pointer;font:inherit;font-size:13px}
 button.on{background:#b06a2c}
 #run{background:#b06a2c;font-weight:700;padding:8px 18px}
-#score{top:12px;right:12px;text-align:right;font-variant-numeric:tabular-nums}
+#score{top:calc(10px + env(safe-area-inset-top));right:10px;padding:8px 10px;text-align:right;font-variant-numeric:tabular-nums}
 #score b{font-size:24px;display:block}
-#tip{bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+#tip{bottom:104px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
 #msg{top:42%;left:50%;transform:translate(-50%,-50%);text-align:center;display:none}
 #msg b{font-size:28px;display:block;margin-bottom:6px}
-.touch{position:absolute;bottom:56px;z-index:2;display:none;gap:10px}
+.touch{position:absolute;bottom:148px;z-index:2;display:none;gap:10px}
 .touch button{padding:14px 22px;background:rgba(20,28,23,.75)}
 @media(pointer:coarse){.touch{display:flex}}
 #duckBtn{left:14px}#jumpBtn{right:14px}
 </style>
 </head>
 <body>
-<div class="panel" id="hud"><h1>Dinosaur Game — Realistic</h1><div id="sub">Same runner, realistic augmentation: sculpted forms, scale textures, feathers, SSS rim</div><div id="btns"></div>
-<div style="margin-top:6px"><button id="run">▶ Run</button></div></div>
+<div class="panel" id="hud"><h1>Dinosaur Game — Realistic</h1><div id="sub">Same runner, realistic augmentation: sculpted forms, scale textures, feathers, SSS rim</div><div style="margin-top:4px"><button id="run">▶ Run</button></div></div>
+<div id="selector"><div id="selbar"><span id="selname">🦕 Pick your dinosaur</span><button id="collapse" aria-label="Toggle dinosaur selector">▾ Hide</button></div><div id="btns"></div></div>
 <div class="panel" id="score"><b id="sc">0</b><span id="best">Best 0</span></div>
 <div class="panel" id="msg"><b>Wipeout!</b><span id="final"></span><br><button id="again">Run again</button> <button id="pick">Change dinosaur</button></div>
 <div class="panel" id="tip">Space / ↑ jump · ↓ duck · pick a dinosaur, then Run</div>
@@ -412,6 +421,7 @@ function setDino(i) {
   dino.position.set(PX, 0, 0);
   scene.add(dino);
   [...$('btns').children].forEach((b, j) => b.classList.toggle('on', j === sel));
+  const sn=$('selname'); if(sn) sn.textContent='🦕 '+species[sel][0];
 }
 species.forEach(([name], i) => {
   const b = document.createElement('button'); b.textContent = name;
@@ -464,9 +474,12 @@ function jump() {
   if (state === 'pick' || state === 'over') { start(); return; }
   if (feetY <= 0.01) vy = 9.6;
 }
-$('run').onclick = start;
-$('again').onclick = start;
-$('pick').onclick = () => { state = 'pick'; clearObstacles(); feetY = 0; $('msg').style.display = 'none'; };
+const selEl=$('selector');
+function setSelClosed(c){selEl.classList.toggle('closed',c);$('collapse').textContent=c?'▴ Dinosaurs':'▾ Hide';}
+$('collapse').onclick=()=>setSelClosed(!selEl.classList.contains('closed'));
+$('run').onclick = () => { setSelClosed(true); start(); };
+$('again').onclick = () => { setSelClosed(true); start(); };
+$('pick').onclick = () => { setSelClosed(false); state = 'pick'; clearObstacles(); feetY = 0; $('msg').style.display = 'none'; };
 addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
@@ -529,8 +542,14 @@ renderer.setAnimationLoop(now => {
     s.x += s.v * dt;
     s.obj.rotation.z = s.base + s.x;
   });
-  camera.position.y = 3.4 + feetY * 0.18 + Math.sin(t * 0.7) * 0.05;
-  camera.lookAt(0.6, 1.7 + feetY * 0.15, 0);
+  const asp = innerWidth / innerHeight;
+  const port = asp < 1;
+  camera.fov = port ? 58 : 42;
+  camera.position.x = port ? -3.2 : -1.2;
+  camera.position.z = port ? 10.8 : 12.5;
+  camera.position.y = (port ? 2.7 : 3.4) + feetY * 0.18 + Math.sin(t * 0.7) * 0.05;
+  camera.updateProjectionMatrix();
+  camera.lookAt(port ? -2.55 : 0.6, (port ? 1.45 : 1.7) + feetY * 0.15, 0);
   renderer.render(scene, camera);
 });
 };
